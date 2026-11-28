@@ -407,7 +407,7 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
     const v = Math.abs(valueBase);
     switch (displayType) {
       case DISPLAY_TYPE_OPTIONS.WH:
-        return `${l.number(Math.round(v), 0)} ${isPower ? 'W' : 'Wh'}`;
+        return `${l.number(Math.round(v), 0)}\u00a0${isPower ? 'W' : 'Wh'}`;
       case DISPLAY_TYPE_OPTIONS.KWH:
         return l.energy(v, isPower, dp, true);
       case DISPLAY_TYPE_OPTIONS.DYNAMIC:
