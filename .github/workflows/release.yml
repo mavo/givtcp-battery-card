@@ -2,12 +2,14 @@ name: Release
 on:
   release:
     types: [published]
+permissions:
+  contents: write
 jobs:
   release:
     name: Prepare release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Build the file
         run: |
           cd /home/runner/work/givtcp-battery-card/givtcp-battery-card
