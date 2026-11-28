@@ -163,6 +163,13 @@ export const DISPLAY_SCHEMA = (defaults: LovelaceCardConfig) => {
             ],
         },
         {
+            name: 'language',
+            label: 'Language (empty = Home Assistant language, e.g. "de", "en")',
+            selector: {
+                text: {}
+            }
+        },
+        {
             name: 'display_abs_power',
             label: 'Display power usage as absolute value',
             default: defaults.display_abs_power,

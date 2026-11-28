@@ -69,6 +69,7 @@ export class ConfigUtils {
             custom_battery_charge_rate: "",
             custom_battery_discharge_rate: "",
             more_info_reserve_entity: "",
+            language: "",
         };
     }
 

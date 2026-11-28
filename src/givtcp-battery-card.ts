@@ -757,7 +757,7 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
       return html`
         <ha-card>
           <div class="preview">
-            <p>${new Localizer(this.hass).t('sensors_not_found')}</p>
+            <p>${new Localizer(this.hass, this.config.language).t('sensors_not_found')}</p>
 
               ${this.renderSensorsNotFound(sensorsNotFound)}
           </div>
@@ -766,7 +766,7 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
 
     this.calculateStats()
 
-    const l = new Localizer(this.hass);
+    const l = new Localizer(this.hass, this.config.language);
     const socInputType = (this.config?.soc_colour_input) ? this.config.soc_colour_input : SOC_COLOUR_INPUT;
     const batteryColour = this.getBatteryColour();
     const fill = (socInputType === SOC_COLOUR_INPUT_TYPES.THEME_VAR) ? `var(${batteryColour})` : `rgb(${batteryColour})`;

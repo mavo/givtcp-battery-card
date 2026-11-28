@@ -106,12 +106,14 @@ Edit your chosen dashboard and use the "Add Card" button to select the "GivTCP B
 | `custom_battery_charge_rate`                | string       | Optional     | Override the default `number.givtcp_INVERTOR_SERIAL_battery_charge_rate` entity ID                                                                   | `""`                 |
 | `custom_battery_discharge_rate`             | string       | Optional     | Override the default `number.givtcp_INVERTOR_SERIAL_battery_discharge_rate` entity ID                                                                | `""`                 |
 | `more_info_reserve_entity`                  | string       | Optional     | Entity opened when clicking the reserve / Min. SoC element, e.g. an inverter DoD `number` entity. Defaults to the reserve entity                    | `""`                 |
+| `language`                                  | string       | Optional     | Override the language of the card (`en`, `de`). Empty = Home Assistant language. Also controls number and time formatting (e.g. `de-DE`, `en-GB`) | `""`                 |
 
 ## Interaction & localisation
 
 * Clicking the state chip, SoC, stored energy, power, SoC bar, capacity and the daily charge / discharge / Min. SoC tiles opens the
   Home Assistant more-info dialog of the entity the value comes from. Custom sensors (`use_custom_sensors`) are respected.
 * Texts and numbers follow the Home Assistant language setting (currently English and German, English as fallback).
+  Use `language: de` (or e.g. `en-GB`) to override it for the card only.
 * The card fills its grid cell in sections views (default size: 12 columns × 5 rows).
 * State colours can be themed via `--gtbc-charging-color`, `--gtbc-discharging-color` and `--gtbc-idle-color`.
 

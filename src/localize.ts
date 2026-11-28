@@ -64,9 +64,11 @@ export class Localizer {
   private readonly strings: Record<TranslationKey, string>;
   private readonly numberFormats = new Map<number, Intl.NumberFormat>();
 
-  constructor(hass: HomeAssistant | undefined) {
+  constructor(hass: HomeAssistant | undefined, languageOverride?: string) {
     const anyHass = hass as any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const lang: string = anyHass?.locale?.language || anyHass?.language || 'en';
+    const lang: string = (languageOverride && languageOverride !== '')
+      ? languageOverride
+      : (anyHass?.locale?.language || anyHass?.language || 'en');
     this.language = lang;
     const base = lang.split('-')[0].toLowerCase();
     this.strings = TRANSLATIONS[base] || TRANSLATIONS.en;
