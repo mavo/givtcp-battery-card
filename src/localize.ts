@@ -95,16 +95,16 @@ export class Localizer {
 
   percent(value: number, maxDp = 0): string {
     // non-breaking space between value and unit, as in HA
-    return `${this.number(value, maxDp)} %`;
+    return `${this.number(value, maxDp)}\u00a0%`;
   }
 
   /** value in W or Wh, returns e.g. "404 W", "2,3 kW", "12,8 kWh" */
   energy(valueBase: number, isPower: boolean, dp: number, forceKilo = false): string {
     const unit = isPower ? 'W' : 'Wh';
     if (forceKilo || Math.abs(valueBase) >= 1000) {
-      return `${this.number(valueBase / 1000, dp)} k${unit}`;
+      return `${this.number(valueBase / 1000, dp)}\u00a0k${unit}`;
     }
-    return `${this.number(Math.round(valueBase), 0)} ${unit}`;
+    return `${this.number(Math.round(valueBase), 0)}\u00a0${unit}`;
   }
 
   /** seconds → "3 h 48 min" / "2 d 4 h" / "12 min" */
@@ -114,12 +114,12 @@ export class Localizer {
     const h = Math.floor((totalMin % 1440) / 60);
     const m = totalMin % 60;
     if (d > 0) {
-      return `${d} d ${h} h`;
+      return `${d}\u00a0d ${h}\u00a0h`;
     }
     if (h > 0) {
-      return `${h} h ${m} min`;
+      return `${h}\u00a0h ${m}\u00a0min`;
     }
-    return `${m} min`;
+    return `${m}\u00a0min`;
   }
 
   /** unix seconds → "01:51" (or "26.11. 23:23" if not today) */
