@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fireEvent, HomeAssistant, LovelaceCard, LovelaceCardConfig, LovelaceCardEditor} from 'custom-card-helpers';
-import {CSSResultGroup, html, LitElement, PropertyValues, TemplateResult} from 'lit';
+import {CSSResultGroup, html, LitElement, PropertyValues, svg, TemplateResult} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
 import {HassEntity} from 'home-assistant-js-websocket';
 
@@ -34,12 +34,12 @@ import {
   USE_CUSTOM_DOD,
 } from "./constants";
 
-import './components/countdown'
 import './editor';
 import {styleCss} from './style';
 
 import {version} from '../package.json';
 import {ConfigUtils} from "./config-utils";
+import {Localizer} from "./localize";
 import {
   GivSensorPrefixSuffix,
   GivTcpBatteryStats,
@@ -80,32 +80,37 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
 
   private calculatedStates!: GivTcpBatteryStats;
 
-  firstUpdated() {
-    if(this?.shadowRoot) {
-      const battPower = this.shadowRoot.getElementById('gtpc-battery-detail-battery-power');
-      this._attacheEventListener(battPower)
+  /**
+   * Opens the HA more-info dialog for the given entity. Uses the same entity IDs the card
+   * reads its values from, so custom sensors (use_custom_sensors) are respected.
+   */
+  private _moreInfo(e: Event, entityId: string | undefined): void {
+    if (!entityId) {
+      return;
+    }
+    e.stopPropagation();
+    fireEvent(this, 'hass-more-info', { entityId: entityId });
+  }
 
-      const socIcon = this.shadowRoot.getElementById('gtpc-battery-detail-soc-icon');
-      this._attacheEventListener(socIcon)
-
-      const socText = this.shadowRoot.getElementById('gtpc-battery-detail-soc-text');
-      this._attacheEventListener(socText)
-
-      const socKwhText = this.shadowRoot.getElementById('gtpc-battery-detail-soc-kwh-text');
-      this._attacheEventListener(socKwhText)
+  private _moreInfoKeydown(e: KeyboardEvent, entityId: string | undefined): void {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this._moreInfo(e, entityId);
     }
   }
 
-  private _attacheEventListener(elem: HTMLElement | null): void {
-    if (elem && (elem instanceof HTMLElement)) {
-      elem.addEventListener('click', (e: MouseEvent) => {
-        const type = elem.getAttribute('data-entity-id');
-        if (type) {
-          e.stopPropagation();
-          fireEvent(this, 'hass-more-info', { entityId: type });
-        }
-      });
-    }
+  private _entityFor(sensor: string): string {
+    return this._getEntityIdOrCustomEntityId(sensor);
+  }
+
+  private _reserveMoreInfoEntity(): string {
+    const override = this.config.more_info_reserve_entity;
+    return (override !== undefined && override !== '') ? override : this._entityFor('battery_power_reserve');
+  }
+
+  // Sections view (HA 2024.11+) sizing hints
+  public getGridOptions(): Record<string, number> {
+    return { columns: 12, rows: 5, min_columns: 6, min_rows: 4 };
   }
 
   // https://lit.dev/docs/components/properties/#accessors-custom
@@ -396,198 +401,243 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
     }
   }
 
-  renderReserveAndCapacity(): TemplateResult {
+  private _fmtEnergy(l: Localizer, valueBase: number, isPower: boolean): string {
+    const displayType = (this.config.display_type !== undefined) ? this.config.display_type : DISPLAY_TYPE;
+    const dp = this.getDp();
+    const v = Math.abs(valueBase);
+    switch (displayType) {
+      case DISPLAY_TYPE_OPTIONS.WH:
+        return `${l.number(Math.round(v), 0)} ${isPower ? 'W' : 'Wh'}`;
+      case DISPLAY_TYPE_OPTIONS.KWH:
+        return l.energy(v, isPower, dp, true);
+      case DISPLAY_TYPE_OPTIONS.DYNAMIC:
+      default:
+        return l.energy(v, isPower, dp);
+    }
+  }
+
+  private _statusColour(): string {
+    switch (this._getBatteryStatus) {
+      case 'charging':
+        return 'var(--gtbc-charging-color)';
+      case 'discharging':
+        return 'var(--gtbc-discharging-color)';
+      default:
+        return 'var(--gtbc-idle-color)';
+    }
+  }
+
+  renderHeader(l: Localizer): TemplateResult {
+    const status = this._getBatteryStatus;
+    const label = l.t(status === 'charging' ? 'charging' : status === 'discharging' ? 'discharging' : 'idle');
+    const powerEntity = this._entityFor('battery_power');
 
     const useCustomDod = (this.config.use_custom_dod !== undefined) ? this.config.use_custom_dod : USE_CUSTOM_DOD;
     const customDod = (this.config.custom_dod !== undefined) ? this.config.custom_dod : CUSTOM_DOD;
     const displayCustomDod = (this.config.display_custom_dod_stats !== undefined) ? this.config.display_custom_dod_stats : DISPLAY_CUSTOM_DOD_STATS;
 
-    let dod = html``;
-    let capacityPrefix = "";
-    if(useCustomDod && displayCustomDod) {
-      capacityPrefix = "Usable"
-      dod = html`
-        <div class="status">
-          <span class="status-text-small"> DoD: ${customDod}% | Actual Capacity: ${this.calculatedStates.batteryCapacity.displayStr}</span>
-        </div>`
+    const usable = this._fmtEnergy(l, this.calculatedStates.usableBatteryCapacity.value, false);
+    let capacityText = l.t('capacity', {value: usable});
+    let capacityTitle = '';
+    if (useCustomDod && displayCustomDod) {
+      capacityText = l.t('usable_capacity', {value: usable});
+      capacityTitle = l.t('dod_actual_capacity', {
+        dod: l.percent(parseFloat(customDod)),
+        value: this._fmtEnergy(l, this.calculatedStates.batteryCapacity.value, false),
+      });
     }
+    const capacityEntity = this._entityFor('battery_capacity_kwh');
 
     return html`
-      <div>
-        <div class="status">
-          <span class="status-text"> ${capacityPrefix} Capacity: ${this.calculatedStates.usableBatteryCapacity.displayStr} | Reserve: ${this.calculatedStates.batteryPowerReserveEnergy.displayStr} (${this.calculatedStates.batteryPowerReservePercent.displayStr})</span>
-        </div>
-        ${dod}
-      </div>
-    `;
-  }
-
-  renderRates(): TemplateResult {
-
-    const rates = html`
-        <div class="status">
-          <span class="status-text status-text-small">Max. Charge Rate: ${this.calculatedStates.chargeRate.displayStr} | Max. Discharge Rate: ${this.calculatedStates.dischargeRate.displayStr}</span>
-        </div>
-      `;
-
-    const pbColour = (this.calculatedStates.batteryPower.value > 0) ? "error" : "success";
-
-    return html`
-      <div>
-        <div class="status">
-          <span class="status-text status-text-small">${this._getBatteryStatus} @ ${this.calculatedStates.batteryUsageRatePercent.displayStr} max. rate</span>
-        </div>
-        <div class="status">
-          <div class="progress-bar-wrapper">
-            <div class="progress-bar">
-              <span class="progress-bar-fill" style="background-color: var(--${pbColour}-color); width: ${this.calculatedStates.batteryUsageRatePercent.displayStr};"></span>
-            </div>
-          </div>
-        </div>
-        ${rates}
-      </div>
-    `;
-  }
-
-  renderEnergyToday(): TemplateResult {
-
-    const displayEnergyToday = (this.config.display_energy_today !== undefined) ? this.config.display_energy_today : DISPLAY_ENERGY_TODAY;
-
-    if(!displayEnergyToday) {
-      return html``;
-    }
-
-    return html`
-      <div>
-        <div class="status">
-          <span class="status-text status-text-small">Charge Today: ${this.calculatedStates.chargeEnergyToday.displayStr} | Discharge Today: ${this.calculatedStates.dischargeEnergyToday.displayStr}</span>
-        </div>
-      </div>
-      `
-  }
-
-  renderPowerUsage(): TemplateResult {
-
-    let powerColourClass = '';
-    let powerSubtitle = html``;
-
-    if (this.calculatedStates.batteryPower.value > 0) {
-      powerColourClass = 'battery-power-out';
-      powerSubtitle = html`<ha-icon icon="mdi:export"></ha-icon>`;
-    }
-
-    if (this.calculatedStates.batteryPower.value < 0) {
-      powerColourClass = 'battery-power-in';
-      powerSubtitle = html`<ha-icon icon="mdi:import"></ha-icon>`;
-    }
-
-    return html`
-      <div 
-          class="stats-item power-usage"
-          id="gtpc-battery-detail-battery-power"
-          data-entity-id="${`sensor.${this._getSensorPrefix?.prefix}_battery_power${this._getSensorPrefix?.suffix}`}"
-      >
-        ${powerSubtitle}
-        <span class="${powerColourClass}">
-          ${this.calculatedStates.batteryPower.display} 
+      <div class="header">
+        <span
+          class="chip clickable"
+          role="button"
+          tabindex="0"
+          style="--gtbc-state-color: ${this._statusColour()}"
+          @click=${(e: Event) => this._moreInfo(e, powerEntity)}
+          @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, powerEntity)}
+        >
+          <ha-icon icon="${this.getBatteryStatusIcon()}"></ha-icon>
+          <span>${label}</span>
         </span>
-        <span>
-          ${this.calculatedStates.batteryPower.displayUnit}
-        </span>
+        <span
+          class="capacity clickable"
+          role="button"
+          tabindex="0"
+          title="${capacityTitle}"
+          @click=${(e: Event) => this._moreInfo(e, capacityEntity)}
+          @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, capacityEntity)}
+        >${capacityText}</span>
       </div>
     `;
   }
 
-  renderStats(): TemplateResult[] {
-    const statsList: TemplateResult[] = [];
+  renderBatteryGraphic(fill: string): TemplateResult {
+    const soc = Math.max(0, Math.min(100, this.calculatedStates.socPercent.value || 0));
+    const reserve = Math.max(0, Math.min(100, this.calculatedStates.batteryPowerReservePercent.value || 0));
+    const w = 46;
+    const h = 78;
+    const inner = h - 10;
+    const fillH = inner * soc / 100;
+    const reserveY = 12 + inner - inner * reserve / 100;
+    return html`
+      <svg class="battery-graphic" width="${w}" height="${h + 8}" viewBox="0 0 ${w} ${h + 8}" aria-hidden="true">
+        ${svg`
+          <rect x="${w / 2 - 8}" y="0" width="16" height="7" rx="2" class="battery-outline-fill"></rect>
+          <rect x="2" y="7" width="${w - 4}" height="${h}" rx="8" class="battery-outline"></rect>
+          <rect x="7" y="${12 + inner - fillH}" width="${w - 14}" height="${fillH}" rx="4" style="fill: ${fill}"></rect>
+          ${reserve > 0 ? svg`<line x1="7" x2="${w - 7}" y1="${reserveY}" y2="${reserveY}" class="battery-reserve-line"></line>` : ''}
+        `}
+      </svg>
+    `;
+  }
 
+  renderMain(l: Localizer, fill: string): TemplateResult {
+    const status = this._getBatteryStatus;
+    const socEntity = this._entityFor('soc');
+    const socKwhEntity = this._entityFor('soc_kwh');
+    const powerEntity = this._entityFor('battery_power');
     const power = this.calculatedStates.batteryPower.value;
 
-    const estIcon = html`<ha-icon icon="mdi:timer-sand" style="--mdc-icon-size: 17px;"></ha-icon>`
-    const timeIcon = html`<ha-icon icon="mdi:clock-outline" style="--mdc-icon-size: 17px;"></ha-icon>`
+    let eta = html`
+      <div class="eta-value muted">–</div>
+      <div class="eta-info">${l.t('no_load')}</div>`;
 
-    let estimatedTimeAction = html`${estIcon} No load`;
-    let estimatedTime = 0;
-
-    let timeUntilAction = html`${timeIcon} No Load`;
-    let timeUntil = Math.round(Date.now() / 1000);
-
-    if (power > 0) {
-      estimatedTimeAction = html`${estIcon} until ${this.calculatedStates.batteryPowerReservePercent.displayStr}`;
-      estimatedTime = this._getEstimatedTimeLeft;
-      timeUntilAction = html`${timeIcon} at ${this.calculatedStates.batteryPowerReservePercent.displayStr}`;
-      timeUntil = this._getEstimatedTimeAtReserve;
-    }
-    if (power < 0) {
-      estimatedTimeAction = html`${estIcon} until 100%`
-      estimatedTime = this._getEstimatedChargeTime;
-      timeUntilAction = html`${timeIcon} at 100%`;
-      timeUntil = this._getEstimatedTimeAtFull;
-    }
-
-    let t0 = html`--:--:--`;
-
-    if(power !== 0) {
-      t0 = html`
-        <givtcp-battery-card-countdown 
-            secs=${estimatedTime}
-        ></givtcp-battery-card-countdown>
-      `;
-    }
-
-    const timeLeft = html`
-      <div class="time-left-wrapper">
-        <span class="time-left-value"> ${t0} </span>
-        <span class="time-left-info">${estimatedTimeAction}</span>
-      </div>
-    `;
-
-    statsList.push(timeLeft);
-
-    let formattedUntil = '--:--'
-
-    if(power !== 0) {
-      const timeUntilDate = new Date(timeUntil * 1000);
-
-      const timeUntilTime = timeUntilDate.toLocaleString(
-          'en-GB',
-          {
-            hour: 'numeric',
-            minute: 'numeric',
-            hour12: false }
-      );
-
-      formattedUntil = `${timeUntilTime}`;
-
-      if(estimatedTime > 86400) {
-        const dateUntil = timeUntilDate.toLocaleString(
-            'en-GB',
-            {
-              day: 'numeric',
-              month: 'numeric'}
-        );
-
-        formattedUntil = `${dateUntil} ${timeUntilTime}`;
+    if (status === 'discharging' || status === 'charging') {
+      const secs = (status === 'discharging') ? this._getEstimatedTimeLeft : this._getEstimatedChargeTime;
+      const at = (status === 'discharging') ? this._getEstimatedTimeAtReserve : this._getEstimatedTimeAtFull;
+      const target = (status === 'discharging')
+        ? l.t('until_reserve', {value: l.percent(this.calculatedStates.batteryPowerReservePercent.value)})
+        : l.t('until_full');
+      if (secs > 0) {
+        eta = html`
+          <div class="eta-value">${l.clock(at)}</div>
+          <div class="eta-info">
+            <ha-icon icon="mdi:clock-outline"></ha-icon>
+            <span>${target} · ${l.duration(secs)}</span>
+          </div>`;
+      } else {
+        eta = html`
+          <div class="eta-value muted">–</div>
+          <div class="eta-info">${target}</div>`;
       }
     }
 
-    const timeUntilBlock = html`
-      <div class="time-left-wrapper">
-        <span class="time-left-value">${formattedUntil}</span>
-        <span class="time-left-info">${timeUntilAction}</span>
+    return html`
+      <div class="main">
+        <div
+          class="clickable"
+          role="button"
+          tabindex="0"
+          @click=${(e: Event) => this._moreInfo(e, socEntity)}
+          @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, socEntity)}
+        >${this.renderBatteryGraphic(fill)}</div>
+        <div class="main-values">
+          <div
+            class="soc clickable"
+            role="button"
+            tabindex="0"
+            @click=${(e: Event) => this._moreInfo(e, socEntity)}
+            @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, socEntity)}
+          >${l.percent(this.calculatedStates.socPercent.value)}</div>
+          <div
+            class="soc-energy clickable"
+            role="button"
+            tabindex="0"
+            @click=${(e: Event) => this._moreInfo(e, socKwhEntity)}
+            @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, socKwhEntity)}
+          >${l.t('available', {value: this._fmtEnergy(l, this.calculatedStates.calculatedSocEnergy.value, false)})}</div>
+          <div
+            class="power clickable"
+            role="button"
+            tabindex="0"
+            style="--gtbc-state-color: ${this._statusColour()}"
+            @click=${(e: Event) => this._moreInfo(e, powerEntity)}
+            @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, powerEntity)}
+          >
+            <ha-icon icon="mdi:flash"></ha-icon>
+            <span>${this._fmtEnergy(l, power, true)}</span>
+          </div>
+        </div>
+        <div class="eta">${eta}</div>
       </div>
     `;
-
-    statsList.push(timeUntilBlock);
-
-    return statsList;
   }
 
-  renderNameAndStatus(): TemplateResult {
+  renderSocBar(l: Localizer, fill: string): TemplateResult {
+    const displayBatteryRates = (this.config.display_battery_rates !== undefined) ? this.config.display_battery_rates : DISPLAY_BATTERY_RATES;
+    const soc = Math.max(0, Math.min(100, this.calculatedStates.socPercent.value || 0));
+    const reserve = Math.max(0, Math.min(100, this.calculatedStates.batteryPowerReservePercent.value || 0));
+    const socEntity = this._entityFor('soc');
 
-    const status = this._getBatteryStatus.toUpperCase();
+    const status = this._getBatteryStatus;
+    const rate = (status === 'charging') ? this.calculatedStates.chargeRate.value : this.calculatedStates.dischargeRate.value;
+    const usage = this.calculatedStates.batteryUsageRatePercent.display;
 
-    return html` <div class="battery-name">${this.config.name || 'Battery'} | ${status}</div> `;
+    return html`
+      <div
+        class="soc-bar clickable"
+        role="button"
+        tabindex="0"
+        @click=${(e: Event) => this._moreInfo(e, socEntity)}
+        @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, socEntity)}
+      >
+        <div class="soc-bar-track">
+          <div class="soc-bar-reserve" style="width: ${reserve}%"></div>
+          <div class="soc-bar-fill" style="width: ${soc}%; background-color: ${fill}"></div>
+          ${reserve > 0 ? html`<div class="soc-bar-marker" style="left: ${reserve}%"></div>` : ''}
+        </div>
+        <div class="soc-bar-labels">
+          <span>${l.t('reserve', {value: l.percent(reserve)})}</span>
+          ${displayBatteryRates ? html`<span>${l.t('of_max', {
+            value: l.percent(usage, usage < 10 ? 1 : 0),
+            max: this._fmtEnergy(l, rate, true),
+          })}</span>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  renderPill(icon: string, colour: string, value: string, label: string, entityId: string): TemplateResult {
+    return html`
+      <div
+        class="pill clickable"
+        role="button"
+        tabindex="0"
+        @click=${(e: Event) => this._moreInfo(e, entityId)}
+        @keydown=${(e: KeyboardEvent) => this._moreInfoKeydown(e, entityId)}
+      >
+        <ha-icon icon="${icon}" style="color: ${colour}"></ha-icon>
+        <div class="pill-text">
+          <span class="pill-value">${value}</span>
+          <span class="pill-label">${label}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  renderPills(l: Localizer): TemplateResult {
+    const displayEnergyToday = (this.config.display_energy_today !== undefined) ? this.config.display_energy_today : DISPLAY_ENERGY_TODAY;
+    const pills: TemplateResult[] = [];
+    if (displayEnergyToday) {
+      pills.push(this.renderPill(
+        'mdi:arrow-up-bold', 'var(--gtbc-charging-color)',
+        this._fmtEnergy(l, this.calculatedStates.chargeEnergyToday.value, false),
+        l.t('charged_today'), this._entityFor('battery_charge_energy_today_kwh'),
+      ));
+      pills.push(this.renderPill(
+        'mdi:arrow-down-bold', 'var(--gtbc-discharging-color)',
+        this._fmtEnergy(l, this.calculatedStates.dischargeEnergyToday.value, false),
+        l.t('discharged_today'), this._entityFor('battery_discharge_energy_today_kwh'),
+      ));
+    }
+    pills.push(this.renderPill(
+      'mdi:shield-half-full', 'var(--secondary-text-color)',
+      l.percent(this.calculatedStates.batteryPowerReservePercent.value),
+      l.t('min_soc'), this._reserveMoreInfoEntity(),
+    ));
+    return html`<div class="pills">${pills}</div>`;
   }
 
   getBatteryIcon(): string {
@@ -707,105 +757,28 @@ export class GivTCPBatteryCard extends LitElement implements LovelaceCard {
       return html`
         <ha-card>
           <div class="preview">
-            <p>GivTCP Battery Card Could not find the following required entities. 
-              Please check your HASS entity configurations and ensure they are enabled.</p>
+            <p>${new Localizer(this.hass).t('sensors_not_found')}</p>
 
               ${this.renderSensorsNotFound(sensorsNotFound)}
           </div>
         </ha-card>`;
     }
 
-    let batteryRateData = html``;
-    const displayBatteryRates = (this.config.display_battery_rates !== undefined) ? this.config.display_battery_rates : DISPLAY_BATTERY_RATES;
-
     this.calculateStats()
 
+    const l = new Localizer(this.hass);
     const socInputType = (this.config?.soc_colour_input) ? this.config.soc_colour_input : SOC_COLOUR_INPUT;
-    const batteryIcon = this.getBatteryIcon();
-    const batteryStatusIcon = this.getBatteryStatusIcon();
-    const batteryIconColour = this.getBatteryColour();
-    const batteryIconStyle = (socInputType === SOC_COLOUR_INPUT_TYPES.THEME_VAR) ? `var(${batteryIconColour})` : `rgb(${batteryIconColour})`
-
-
-    if(displayBatteryRates) {
-      batteryRateData = html`
-        <div class="metadata">
-          ${this.renderRates()}
-        </div>
-      `
-    }
-
-    let versionContainer = html``
-
-    if(debugEnabled === true) {
-      versionContainer = html`
-        <span style="text-align: center;">v${version}</span>
-      `
-    }
+    const batteryColour = this.getBatteryColour();
+    const fill = (socInputType === SOC_COLOUR_INPUT_TYPES.THEME_VAR) ? `var(${batteryColour})` : `rgb(${batteryColour})`;
 
     return html`
       <ha-card>
-        <div class="preview">
-          <div class="metadata">
-            ${this.renderNameAndStatus()}
-            ${this.renderReserveAndCapacity()}
-            ${this.renderEnergyToday()}
-          </div>
-
-          <div class="stats-wrapper">
-            <div
-                data-entity-id="${`sensor.${this._getSensorPrefix?.prefix}_soc${this._getSensorPrefix?.suffix}`}"
-                id="gtpc-battery-detail-soc-icon"
-                class="stats-main"
-            >
-              <div class="stats-item-wrapper-row">
-                <div style="margin: auto;">
-                  <ha-icon
-                      icon="${batteryStatusIcon}"
-                      style="--mdc-icon-size: 45px; padding-left: 15px;"
-                  ></ha-icon>
-                </div>
-                <div style="margin: auto;">
-                  <div class="battery-icon-wrapper">
-                  <ha-icon
-                      icon="${batteryIcon}"
-                      style="color:${batteryIconStyle}; --mdc-icon-size: 100px; margin-left:-20px"
-                  ></ha-icon>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div class="stats-main">
-              <div class="stats-item-wrapper-col">
-                <div 
-                    class="stats-item"
-                    data-entity-id="${`sensor.${this._getSensorPrefix?.prefix}_soc${this._getSensorPrefix?.suffix}`}"
-                    id="gtpc-battery-detail-soc-text"
-                >
-                  <span class="soc-percent">${this.calculatedStates.socPercent.displayStr}</span>
-                </div>
-                <div 
-                    class="stats-item"
-                    data-entity-id="${`sensor.${this._getSensorPrefix?.prefix}_soc_kwh${this._getSensorPrefix?.suffix}`}"
-                    id="gtpc-battery-detail-soc-kwh-text"
-                > 
-                  <span class="soc-kwh">${this.calculatedStates.calculatedSocEnergy.displayStr}</span>
-                </div>
-                  ${this.renderPowerUsage()}
-              </div>
-            </div>
-
-            <div class="stats-main">
-              <div class="stats-item-wrapper-col">
-                ${this.renderStats()}
-              </div>
-            </div>
-          </div>
-          
-          ${batteryRateData}
-          
-          ${versionContainer}
+        <div class="content">
+          ${this.renderHeader(l)}
+          ${this.renderMain(l, fill)}
+          ${this.renderSocBar(l, fill)}
+          ${this.renderPills(l)}
+          ${debugEnabled === true ? html`<span class="version">v${version}</span>` : ''}
         </div>
       </ha-card>
     `;

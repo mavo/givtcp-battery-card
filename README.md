@@ -64,10 +64,10 @@ Edit your chosen dashboard and use the "Add Card" button to select the "GivTCP B
 | `display_abs_power`                         | boolean      | Optional     | Display the battery power usage as an absolute (unsigned integer) value                                                                              | `false`              |
 | `display_type`                              | number       | Optional     | Display type. 0: Wh, 1: kWh, 2: Dynamic                                                                                                              | `3`                  |
 | `display_dp`                                | number       | Optional     | Round to decimal places for `display_type` kWh or Dynamic. 1 - 3                                                                                     | `3`                  |
-| `icon_status_idle`                          | string       | Optional     | Icon for Idle battery status                                                                                                                         | `mdi:sleep`          |
-| `icon_status_charging`                      | string       | Optional     | Icon for Charging battery status                                                                                                                     | `mdi:lightning-bolt` |
-| `icon_status_discharging`                   | string       | Optional     | Icon for Discharging battery status                                                                                                                  | `mdi:home-battery`   |
-| `display_battery_rates`                     | boolean      | Optional     | Display charge/dischare rate as % and graphical bar                                                                                                  | `true`               |
+| `icon_status_idle`                          | string       | Optional     | Icon for Idle battery status                                                                                                                         | `mdi:pause`          |
+| `icon_status_charging`                      | string       | Optional     | Icon for Charging battery status                                                                                                                     | `mdi:arrow-up-bold`  |
+| `icon_status_discharging`                   | string       | Optional     | Icon for Discharging battery status                                                                                                                  | `mdi:arrow-down-bold`|
+| `display_battery_rates`                     | boolean      | Optional     | Display current charge/discharge rate as % of max.                                                                                                  | `true`               |
 | `use_custom_dod`                            | boolean      | Optional     | Use custom DoD % to override GivTCP capacity & SoC values                                                                                            | `false`              |
 | `custom_dod`                                | number       | Optional     | Custom DoD value as a percentage. Used when `use_custom_dod` is `true`                                                                               | `100`                |
 | `calculate_reserve_from_dod`                | boolean      | Optional     | Use custom DoD value to also calculate the battery reserve value. Note - using this also affects the timers                                          | `false `             |
@@ -87,6 +87,15 @@ Edit your chosen dashboard and use the "Add Card" button to select the "GivTCP B
 | `custom_battery_power_reserve`              | string       | Optional     | Override the default `number.givtcp_INVERTOR_SERIAL_battery_power_reserve` entity ID                                                                 | `""`                 |
 | `custom_battery_charge_rate`                | string       | Optional     | Override the default `number.givtcp_INVERTOR_SERIAL_battery_charge_rate` entity ID                                                                   | `""`                 |
 | `custom_battery_discharge_rate`             | string       | Optional     | Override the default `number.givtcp_INVERTOR_SERIAL_battery_discharge_rate` entity ID                                                                | `""`                 |
+| `more_info_reserve_entity`                  | string       | Optional     | Entity opened when clicking the reserve / Min. SoC element, e.g. an inverter DoD `number` entity. Defaults to the reserve entity                    | `""`                 |
+
+## Interaction & localisation
+
+* Clicking the state chip, SoC, stored energy, power, SoC bar, capacity and the daily charge / discharge / Min. SoC tiles opens the
+  Home Assistant more-info dialog of the entity the value comes from. Custom sensors (`use_custom_sensors`) are respected.
+* Texts and numbers follow the Home Assistant language setting (currently English and German, English as fallback).
+* The card fills its grid cell in sections views (default size: 12 columns × 5 rows).
+* State colours can be themed via `--gtbc-charging-color`, `--gtbc-discharging-color` and `--gtbc-idle-color`.
 
 ## Raw YAML example
 
@@ -122,9 +131,9 @@ soc_threshold_very_low_colour:
 display_abs_power: false
 display_type: 3
 display_dp: 3
-icon_status_idle: mdi:sleep
-icon_status_charging: mdi:lightning-bolt
-icon_status_discharging: mdi:home-battery
+icon_status_idle: mdi:pause
+icon_status_charging: mdi:arrow-up-bold
+icon_status_discharging: mdi:arrow-down-bold
 display_battery_rates: true
 use_custom_dod: true
 custom_dod: 95

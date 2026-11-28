@@ -407,6 +407,14 @@ export const CUSTOM_SENSOR_SCHEMA = (defaults: LovelaceCardConfig, config: Lovel
                     text: {}
                 }
             },
+            {
+                name: 'more_info_reserve_entity',
+                label: 'Optional: entity opened when clicking the reserve / Min. SoC (e.g. a DoD number entity)',
+                default: defaults.more_info_reserve_entity,
+                selector: {
+                    text: {}
+                }
+            },
         ];
     }
 
