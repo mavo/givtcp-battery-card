@@ -1,44 +1,62 @@
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=flat-square)](https://github.com/custom-components/hacs)
-![GitHub release (latest by date)](https://img.shields.io/github/v/release/Codegnosis/givtcp-battery-card?style=flat-square)
-[![Github All Releases](https://img.shields.io/github/downloads/Codegnosis/givtcp-battery-card/total.svg)]()
-![Build](https://github.com/Codegnosis/givtcp-battery-card/actions/workflows/build.yml/badge.svg)
+![GitHub release (latest by date)](https://img.shields.io/github/v/release/mavo/givtcp-battery-card?include_prereleases&style=flat-square)
+![Build](https://github.com/mavo/givtcp-battery-card/actions/workflows/build.yml/badge.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 
-# GivTCP Battery Card by [@Codegnosis](https://www.github.com/Codegnosis)
+# GivTCP Battery Card (fork by [@mavo](https://github.com/mavo))
 
-[home-assistant](home-assistant.io) battery card for [GivTCP](https://github.com/britkat1980/giv_tcp) users. Displays
-some basic stats in a single card:
+> This is a fork of the [GivTCP Battery Card](https://github.com/Codegnosis/givtcp-battery-card) by
+> [@Codegnosis](https://github.com/Codegnosis). All credit for the original card goes to the original author.
+> The changes of this fork are offered back upstream as a pull request.
 
-- SOC %
-- SOC Wh/kWh
-- Status (Charge/Discharge/Idle)
-- Current usage (in/out)
-- Status context countdown/Time left until full charge or discharge (to reserve)
-- Status context estimated date/time of full charge or discharge (to reserve)
+[Home Assistant](https://www.home-assistant.io) battery card, originally for [GivTCP](https://github.com/britkat1980/giv_tcp)
+users. With `use_custom_sensors` it also works with other inverters / batteries (e.g. GoodWe, Marstek, Foxess, Zendure),
+see [Using the card with other inverters](#using-the-card-with-other-inverters).
+
+The card shows in a single card:
+
+- battery state (charging / discharging / standby) as a coloured chip
+- SOC % and stored energy, with a battery graphic and the reserve marked
+- current charge / discharge power
+- estimated time until full or until the reserve is reached, and the clock time it will happen
+- SOC bar with reserve marker and the current power as % of the max. charge / discharge rate
+- energy charged / discharged today and the reserve (Min. SoC)
+
+Every value is clickable and opens the Home Assistant more-info dialog (history, statistics) of the entity it comes from.
 
 ![Preview](./preview.png)
 
+## What is different from the original card
+
+| Area            | Original                                              | This fork                                                                                         |
+|-----------------|-------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| Clicks          | only 4 elements, entity IDs always derived from GivTCP naming (custom sensors ignored, e.g. `sensor.undefined_soc`) | all values clickable, always opens the entity the value is read from (custom sensors respected) |
+| Header          | `Battery \| DISCHARGING`                              | coloured state chip (icon + text), capacity on the right                                          |
+| Daily energy / reserve | text only                                      | clickable tiles: charged today, discharged today, Min. SoC                                        |
+| Reserve click   | –                                                     | optional `more_info_reserve_entity`, e.g. the inverter's DoD `number` entity                      |
+| Language        | English only                                          | English + German, numbers / times / durations follow the HA language                             |
+| Layout          | own styling                                           | HA look (tile-like surfaces, theme colours), fills its grid cell in sections views (12 × 5)       |
+| Bar             | charge/discharge rate                                 | SOC with reserve marker, rate shown as label                                                      |
+
 ## Requirements
 
-You need to have [GivTCP](https://github.com/britkat1980/giv_tcp) integrated into your [home-assistant](home-assistant.io) (either as an addon or a standalone docker container).
+Either [GivTCP](https://github.com/britkat1980/giv_tcp) integrated into Home Assistant, or – for any other inverter –
+entities for the values listed under [Custom Sensor Entity IDs](#custom-sensor-entity-ids).
 
-## HACS-Installation
+## Installation (HACS custom repository)
 
-**`givtcp-battery-card` is now included in the HACS Default repository**
+1. [Install HACS](https://hacs.xyz/docs/use/) if you have not done so yet.
+2. If the original `givtcp-battery-card` is installed via HACS, remove it first (both register `custom:givtcp-battery-card`).
+   Your dashboard configuration is kept.
+3. In Home Assistant go to HACS, click the three dots in the upper right corner and select **Custom repositories**.
+4. Enter `https://github.com/mavo/givtcp-battery-card`, select **Dashboard** as type and add it.
+5. Open the repository in HACS and download it. For pre-releases (`-beta`), enable showing beta versions in the download dialog.
+6. Reload the browser (or clear the frontend cache in the companion app).
 
-### HACS Default Installation (Recommended)
+### Manual installation
 
-1. [install HACS](https://hacs.xyz/docs/installation/installation) you need to install this first.
-2. inside home-assistant go to HACS -> Frontend and click "Explore & Download Repositories"
-3. Search for "givtcp-battery-card" & install using the UI
-
-### Manual Installation
-
-Alternatively, manually install by adding it as a custom repository.
-
-1. [install HACS](https://hacs.xyz/docs/installation/installation) you need to install this first.
-2. inside home-assistant go to HACS -> Frontend then click the 3 dots in the upper right hand corner.
-3. select Custom repositories from the menu and enter https://github.com/Codegnosis/givtcp-battery-card in the Repository box and select Lovelace for the Category.
-4. install the `givtcp-battery-card` using the UI
+1. Download `givtcp-battery-card.js` from the latest [release](https://github.com/mavo/givtcp-battery-card/releases).
+2. Copy it to `/config/www/`.
+3. Add `/local/givtcp-battery-card.js` as a JavaScript module under Settings → Dashboards → ⋮ → Resources.
 
 ## Usage
 
@@ -191,6 +209,40 @@ This can be done via the card editor GUI, or directly in the `YAML` configuratio
 use_custom_sensors: true
 custom_battery_power: "sensor.givtcp123_some_other_name_battery_power"
 ```
+
+## Using the card with other inverters
+
+The card was built for GivTCP, but works with any inverter as long as an entity exists for every value.
+Set `use_custom_sensors: true` and define **all** `custom_*` entities. Values your integration does not provide
+(e.g. separate charge/discharge power, stored energy or the reserve in %) can be created with
+[template sensors](https://www.home-assistant.io/integrations/template/).
+
+`entity` is still required by the card; any existing entity can be used when custom sensors are configured.
+
+```yaml
+type: custom:givtcp-battery-card
+entity: sensor.battery_state_of_charge
+name: Battery
+use_custom_sensors: true
+custom_soc: sensor.battery_state_of_charge                       # %
+custom_battery_power: sensor.battery_power                       # W, + = discharging, - = charging
+custom_charge_power: sensor.battery_charge_power                 # W, always >= 0 (template)
+custom_discharge_power: sensor.battery_discharge_power           # W, always >= 0 (template)
+custom_soc_kwh: sensor.battery_stored_energy                     # kWh (template: capacity × SoC)
+custom_battery_capacity_kwh: sensor.battery_capacity             # kWh
+custom_battery_charge_energy_today_kwh: sensor.today_battery_charge
+custom_battery_discharge_energy_today_kwh: sensor.today_battery_discharge
+custom_battery_power_reserve: sensor.battery_reserve             # % (e.g. template: 100 - DoD)
+custom_battery_charge_rate: sensor.battery_max_charge_power      # W
+custom_battery_discharge_rate: sensor.battery_max_discharge_power  # W
+more_info_reserve_entity: number.inverter_depth_of_discharge     # optional
+```
+
+Tips:
+
+* If your integration reports a battery mode (charge / discharge / standby), let the `custom_battery_power` template
+  return `0` in standby. The card then shows the same state as the inverter.
+* If power and mode can briefly contradict each other near 0 W, `trickle_charge_filter` hides small values.
 
 ## Multiple Invertors and Batteries
 
